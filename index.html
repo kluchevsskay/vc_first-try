@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Minimal 2D Game Engine</title>
+    <!--
+      Architecture note:
+      - We keep HTML minimal and delegate all logic to JS modules.
+      - Canvas is the only "game" element; UI can be layered around it later.
+    -->
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <!--
+      Root container so we can control layout independently from the canvas.
+      This makes it easier to add HUD/menus later without changing engine code.
+    -->
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+    </div>
+
+    <!--
+      Use ES6 modules entry point.
+      All engine code hangs off main.js, which wires together Game + Renderer.
+    -->
+    <script type="module" src="./src/main.js"></script>
+  </body>
+ </html>

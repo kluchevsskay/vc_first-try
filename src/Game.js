@@ -132,7 +132,10 @@ export class Game {
     this.player.update(deltaTime, this.input);
 
     // Stream/generate world content based on player progress.
-    this.world.update(this.player.position.x);
+    this.world.update(this.player.position.x, {
+      playerSpeed: this.player.velocity.x,
+      timeToApex: this.player.config.timeToApex,
+    });
 
     // Collide player against world terrain (AABB).
     const collision = this.world.resolvePlayerCollisions(this.player);
@@ -183,7 +186,10 @@ export class Game {
     this.world.onResize(width, height);
 
     // Ensure we generate at least initial terrain immediately.
-    this.world.update(this.player.position.x);
+    this.world.update(this.player.position.x, {
+      playerSpeed: this.player.velocity.x,
+      timeToApex: this.player.config.timeToApex,
+    });
     this.state.cameraX = this.world.cameraX;
     this.state.world = this.world.getRenderSnapshot();
 

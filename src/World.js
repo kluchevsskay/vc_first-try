@@ -47,6 +47,14 @@ export class World {
 
     // Terrain continuity (top Y of last non-gap segment).
     this._lastTerrainTopY = 0;
+    this._previousSegmentHadGap = false;
+
+    // Jump-safety tuning for procedural gaps.
+    this.timeToApex = 0.5;
+    this.playerSpeed = 200;
+    this.airTime = 2 * this.timeToApex;
+    this.maxJumpDistance = this.playerSpeed * this.airTime;
+    this.safeGapDistance = this.maxJumpDistance * 0.75;
 
     // Reusable render snapshot (avoids per-frame allocations).
     this._snapshot = {
@@ -67,7 +75,9 @@ export class World {
    * Advance world streaming based on the player's x-position.
    * @param {number} playerX - player's world x in CSS px
    */
-  update(playerX) {
+  update(playerX, playerPhysics = {}) {
+    this._syncJumpSafety(playerPhysics);
+
     // Camera follows player so they stay centered.
     this.cameraX = playerX - this.view.width / 2;
     if (this.cameraX < 0) this.cameraX = 0;
@@ -210,13 +220,12 @@ export class World {
 
     // Deterministic randomness per segment (no global RNG state).
     const gapRoll = this._rand01(segIndex, 11);
-    const hasGap = gapRoll < 0.14; // ~14% gaps
+    const requestedGap = gapRoll < 0.14; // ~14% gaps
 
-    if (hasGap) {
-      // A gap is represented by "no terrain obstacle" for this segment.
-      // Player will fall due to gravity until they hit a later segment.
-      return;
-    }
+    // Prevent back-to-back generated gaps from visually merging into
+    // a longer impossible gap.
+    const canGenerateGap = !this._previousSegmentHadGap;
+    const hasGap = requestedGap && canGenerateGap;
 
     // Compute next terrain top using a small deterministic variation.
     // We clamp to keep terrain within a playable vertical band.
@@ -235,6 +244,26 @@ export class World {
 
     const dy = nextTopY - this._lastTerrainTopY;
     const isSmallStep = Math.abs(dy) <= 90;
+
+    if (hasGap) {
+      const minGap = 40;
+      const maxGap = Math.max(minGap, Math.min(this.safeGapDistance, this.segmentLength * 0.85));
+      const generatedGapLength = this._remap01(this._rand01(segIndex, 55), minGap, maxGap);
+      const clampedGapLength = Math.min(generatedGapLength, this.safeGapDistance);
+
+      // eslint-disable-next-line no-console
+      console.debug(
+        `[WorldGen] maxJumpDistance=${this.maxJumpDistance.toFixed(2)} generatedGapLength=${clampedGapLength.toFixed(2)}`,
+      );
+
+      const terrainStart = x0 + clampedGapLength;
+      this._pushTerrain({ x: terrainStart, y: nextTopY, width: x1 - terrainStart });
+      this._lastTerrainTopY = nextTopY;
+      this._previousSegmentHadGap = true;
+      return;
+    }
+
+    this._previousSegmentHadGap = false;
 
     if (wantsRamp && isSmallStep && Math.abs(dy) >= 10) {
       // Represent a ramp as a staircase of AABBs (fast + AABB-only).
@@ -256,6 +285,19 @@ export class World {
     }
 
     this._lastTerrainTopY = nextTopY;
+  }
+
+  _syncJumpSafety({ playerSpeed, timeToApex }) {
+    if (Number.isFinite(playerSpeed) && playerSpeed > 0) {
+      this.playerSpeed = playerSpeed;
+    }
+    if (Number.isFinite(timeToApex) && timeToApex > 0) {
+      this.timeToApex = timeToApex;
+    }
+
+    this.airTime = 2 * this.timeToApex;
+    this.maxJumpDistance = this.playerSpeed * this.airTime;
+    this.safeGapDistance = this.maxJumpDistance * 0.75;
   }
 
   _pushTerrain({ x, y, width }) {
@@ -299,5 +341,8 @@ export class World {
     x = (x ^ (x >>> 16)) >>> 0;
     return x / 4294967296;
   }
-}
 
+  _remap01(t, min, max) {
+    return min + t * (max - min);
+  }
+}
